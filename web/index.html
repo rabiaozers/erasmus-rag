@@ -230,6 +230,21 @@
   .exam a { color: var(--pink-deep); }
   .exam ul { margin: 4px 0; padding-left: 20px; }
 
+  /* application kit */
+  .kit .kit-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .kit .kit-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .kit .kit-preview iframe { width: 100%; height: 640px; border: 2px solid var(--ink); border-radius: 8px; background: #fff; }
+  .kit .kf { display: block; margin: 4px 0; font-size: 13px; }
+  .kit .kf span { display: block; opacity: .85; }
+  .kit .kf input, .kit .kf textarea {
+    width: 100%; font-family: inherit; font-size: 14px; color: var(--ink); background: #fff;
+    border: 2px solid var(--ink); border-radius: 6px; padding: 4px 6px;
+  }
+  .kit .kit-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+  .kit details > summary { cursor: pointer; }
+  .kit .tpl-body { white-space: pre-wrap; font-family: inherit; font-size: 14px; background: #fff; border: 2px dashed var(--ink); border-radius: 8px; padding: 8px; margin: 6px 0; }
+  .kit .tpl-subject { font-size: 14px; margin-top: 4px; }
+
   .typing { display: flex; gap: 6px; padding: 4px 2px; }
   .dot { width: 9px; height: 9px; background: #fff; border: 2px solid var(--ink); animation: hop 1s infinite; }
   .dot:nth-child(2) { animation-delay: .15s; } .dot:nth-child(3) { animation-delay: .3s; }
@@ -273,7 +288,8 @@
     .field .deco-box { display: none; }
     .statusbar { font-size: 14px; }
     .statusbar .icons { display: none; }
-    .modes button { font-size: 13px; padding: 4px 4px; }
+    .modes button { font-size: 12px; padding: 4px 2px; }
+    .kit .kit-fields { grid-template-columns: 1fr; }
     .titlebar h1 { font-size: 19px; white-space: nowrap; }
     .ticket { font-size: 12px; padding: 3px 6px; }
   }
@@ -307,9 +323,11 @@
   <div class="modes" role="tablist" aria-label="Mode">
     <button type="button" role="tab" id="mode-chat" aria-selected="true" data-i18n="modeChat">💬 chat</button>
     <button type="button" role="tab" id="mode-exam" aria-selected="false" data-i18n="modeExam">📝 study for the exam</button>
+    <button type="button" role="tab" id="mode-kit" aria-selected="false" data-i18n="modeKit">🧳 application kit</button>
   </div>
   <section class="chat" id="chat" aria-live="polite"></section>
   <section class="exam" id="exam" hidden></section>
+  <section class="exam kit" id="kit" hidden></section>
 
   <form class="composer" id="composer" autocomplete="off">
     <label class="sr-only" for="question" data-i18n="yourQuestion">Your question</label>
@@ -763,7 +781,7 @@ const sendBtn = document.getElementById("send");
 
 const STRINGS = {
   en: {
-    modeChat: "💬 chat", modeExam: "📝 study for the exam", examCta: "📝 Study for IGU's Erasmus language exam: info, topics, practice test →",
+    modeChat: "💬 chat", modeExam: "📝 study for the exam", modeKit: "🧳 application kit", kitCta: "🧳 Application kit: CV builder, email templates, steps →", examCta: "📝 Study for IGU's Erasmus language exam: info, topics, practice test →",
     contact: "IGU Erasmus Advisor", unofficial: "unofficial", online: "Online", offline: "Offline", send: "Send", yourQuestion: "Your question",
     ticketFrom: "IGU · Avcılar, Istanbul", ticketTo: "Europe",
     github: "code, evaluation & results on GitHub",
@@ -794,7 +812,7 @@ const STRINGS = {
     error: (m) => `oh no, something went wrong (${m}). Try again in a minute?`
   },
   tr: {
-    modeChat: "💬 sohbet", modeExam: "📝 sınava çalış", examCta: "📝 İGÜ Erasmus dil sınavına çalış: bilgiler, konular, deneme testi →",
+    modeChat: "💬 sohbet", modeExam: "📝 sınava çalış", modeKit: "🧳 başvuru kiti", kitCta: "🧳 Başvuru kiti: CV oluştur, e-posta şablonları, adımlar →", examCta: "📝 İGÜ Erasmus dil sınavına çalış: bilgiler, konular, deneme testi →",
     contact: "İGÜ Erasmus Danışmanı", unofficial: "resmi değil", online: "Çevrimiçi", offline: "Çevrimdışı", send: "Gönder", yourQuestion: "Sorun",
     ticketFrom: "İGÜ · Avcılar, İstanbul", ticketTo: "Avrupa",
     github: "kod, değerlendirme ve sonuçlar GitHub'da",
@@ -852,6 +870,10 @@ function showSuggestions() {
   cta.type = "button"; cta.className = "cta"; cta.textContent = t("examCta");
   cta.onclick = () => setMode("exam");
   box.appendChild(cta);
+  const kitCta = document.createElement("button");               // opens the application kit
+  kitCta.type = "button"; kitCta.className = "cta"; kitCta.textContent = t("kitCta");
+  kitCta.onclick = () => setMode("kit");
+  box.appendChild(kitCta);
   t("groups").forEach(([title, questions]) => {
     const head = document.createElement("div");
     head.className = "group-title"; head.textContent = title;
@@ -963,19 +985,23 @@ form.addEventListener("submit", (e) => {
 
 /* ---------- chat or exam practice ---------- */
 let mode = "chat";
+const SCREENS = { exam: () => window.ExamPractice, kit: () => window.ApplicationKit };   // screens drawn by exam.js and kit.js
+function openScreen() {
+  const screen = SCREENS[mode] && SCREENS[mode]();
+  if (screen) screen.open(document.getElementById(mode));
+}
 function setMode(next) {
   mode = next;
-  const exam = document.getElementById("exam");
   chat.hidden = next !== "chat";
   form.hidden = next !== "chat";
-  exam.hidden = next !== "exam";
-  document.getElementById("mode-chat").setAttribute("aria-selected", String(next === "chat"));
-  document.getElementById("mode-exam").setAttribute("aria-selected", String(next === "exam"));
-  if (next === "exam" && window.ExamPractice) window.ExamPractice.open(exam);
+  for (const m of ["chat", "exam", "kit"]) {
+    if (m !== "chat") document.getElementById(m).hidden = next !== m;
+    document.getElementById(`mode-${m}`).setAttribute("aria-selected", String(next === m));
+  }
+  openScreen();
   resizeFrame();
 }
-document.getElementById("mode-chat").addEventListener("click", () => setMode("chat"));
-document.getElementById("mode-exam").addEventListener("click", () => setMode("exam"));
+for (const m of ["chat", "exam", "kit"]) document.getElementById(`mode-${m}`).addEventListener("click", () => setMode(m));
 
 /* ---------- language ---------- */
 function applyLang() {
@@ -987,7 +1013,7 @@ function applyLang() {
   if (online !== null) document.getElementById("status-text").textContent = t(online ? "online" : "offline");
   // start a fresh chat in the new language: welcome message and example questions
   chat.innerHTML = ""; addMessage("bot", t("welcome")); showSuggestions();
-  if (mode === "exam" && window.ExamPractice) window.ExamPractice.open(document.getElementById("exam"));
+  openScreen();
   resizeFrame();
 }
 document.querySelectorAll(".langs button").forEach((b) => b.addEventListener("click", () => {
@@ -1016,5 +1042,6 @@ if (IN_STREAMLIT) {
 }
 </script>
 <script src="exam.js"></script>
+<script src="kit.js"></script>
 </body>
 </html>

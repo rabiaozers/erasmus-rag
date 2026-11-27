@@ -29,7 +29,7 @@ LLM backend is independent of the store: `LLM_BACKEND=ollama` (default, local) o
 
 | File | Responsibility |
 |---|---|
-| `app.py` | FastAPI app. `/ask`, `/writing-feedback`, `/health`, `/`, `/exam.js`. Pydantic request/response models. `open_store()` picks the store from `STORE`. |
+| `app.py` | FastAPI app. `/ask`, `/writing-feedback`, `/health`, `/`, `/exam.js`, `/kit.js`. Pydantic request/response models. `open_store()` picks the store from `STORE`. |
 | `rag.py` | The generation half: prompt building, query rewriting, the LLM call (Ollama or Groq), structured JSON output, the not-found and fallback paths. |
 | `retrieval.py` | The search half: `rrf_merge`, `BM25Index`, `rerank`, and `retrieve(..., method=...)`. |
 | `chunking.py` | PDF/OCR loading, boilerplate removal, `split_pages(pages, size=150, overlap=30)`. |
@@ -42,7 +42,9 @@ LLM backend is independent of the store: `LLM_BACKEND=ollama` (default, local) o
 | `judge.py` | The LLM judge. Scores **correctness** and **groundedness** separately. |
 | `metrics.py` | `parse_pages`, `numbers`, `summarize_verdicts`. |
 | `groq_models.py` | Groq model names. |
-| `web/index.html`, `web/exam.js` | The exam practice screen. Tested by `tests/test_exam.js`. |
+| `web/index.html` | The chat page and the mode switch (chat / exam / kit). |
+| `web/exam.js` | The exam practice screen. Tested by `tests/test_exam.js`. |
+| `web/kit.js` | The application kit: CV builder, email templates, steps. Browser only, sends nothing to the server. Tested by `tests/test_kit.js`. |
 | `demo/app.py` | The Streamlit public demo. |
 
 ## Constants that have reasons — do not "tidy" them
@@ -127,10 +129,13 @@ pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt pytest
 python -m pytest -q
 node tests/test_exam.js
+node tests/test_kit.js
 ```
 
-Both suites must pass. `tests/` covers chunking, retrieval, metrics and the memory
-store; `tests/test_exam.js` covers the exam screen's practice questions. Add a test
+All three must pass. `tests/` covers chunking, retrieval, metrics and the memory
+store; `tests/test_exam.js` covers the exam screen's practice questions; `tests/test_kit.js` checks that every
+template uses only known fields and is bilingual, and that the CV escapes HTML. The kit's example CV
+is a made-up person: never put a real student's data in the code. Add a test
 with any behaviour change.
 
 ## How to work in this repo

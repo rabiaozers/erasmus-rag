@@ -12,3 +12,4 @@ jobs:
       - run: pip install -r requirements.txt pytest
       - run: python -m pytest -q
       - run: node tests/test_exam.js            # the practice questions of the exam screen
+      - run: node tests/test_kit.js             # the templates and CV of the application kit

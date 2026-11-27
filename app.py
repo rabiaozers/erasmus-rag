@@ -82,6 +82,12 @@ def exam_script():
     return FileResponse(HERE / "web" / "exam.js", media_type="text/javascript")
 
 
+@app.get("/kit.js", include_in_schema=False)
+def kit_script():
+    """The application kit screen (CV builder, email templates, steps) used by the chat page."""
+    return FileResponse(HERE / "web" / "kit.js", media_type="text/javascript")
+
+
 @app.get("/health")
 def health():
     return {"status": "ok", "chunks": len(state["store"].all_chunks()), "llm": LLM_MODEL}
