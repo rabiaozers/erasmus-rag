@@ -46,6 +46,7 @@ LLM backend is independent of the store: `LLM_BACKEND=ollama` (default, local) o
 | `web/exam.js` | The exam practice screen. Tested by `tests/test_exam.js`. |
 | `web/kit.js` | The application kit: CV builder, email templates, steps. Browser only, sends nothing to the server. Tested by `tests/test_kit.js`. |
 | `demo/app.py` | The Streamlit public demo. |
+| `distill/` | LoRA distillation of the query rewriter: `make_questions` → `label_rewrites` → `prepare_split` → `train_lora` → `eval_rewriters`. Run as modules from the repo root (`python -m distill.train_lora`). |
 
 ## Constants that have reasons — do not "tidy" them
 
@@ -108,6 +109,13 @@ Rules:
   numbers.** Only guides are used. This is a privacy rule, not a preference.
 - Dependencies live in **two** files: `requirements.txt` and `demo/requirements.txt`.
   Adding a package to one and not the other breaks the demo.
+- **Never train on the evaluation questions.** `distill/` skips passages on eval pages and drops training
+  questions with cosine >= 0.85 to any eval question. `eval/rewrites.csv` holds the teacher's rewrites
+  of the eval questions: it is for evaluation only, never training data.
+- `distill/requirements.txt` (peft, accelerate) is only for the experiment: do not add it to the demo.
+  LoRA adapters (`distill/adapters/`) are not committed; they go to Hugging Face.
+- `rag.clean_rewrite` is shared by the Groq rewriter and the distilled one. Change it only knowing that
+  it changes both sides of the comparison.
 - Changing chunking or the embedding model means `demo/chunks.json` and
   `demo/embeddings.npy` must be regenerated with `export_index.py`, or the demo serves a
   stale index.
@@ -131,6 +139,8 @@ python -m pytest -q
 node tests/test_exam.js
 node tests/test_kit.js
 ```
+
+`tests/test_distill.py` checks the leakage filter, the split by passage and the label mask.
 
 All three must pass. `tests/` covers chunking, retrieval, metrics and the memory
 store; `tests/test_exam.js` covers the exam screen's practice questions; `tests/test_kit.js` checks that every

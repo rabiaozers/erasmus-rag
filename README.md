@@ -130,6 +130,31 @@ Retrieval with the reranker (no query rewriting, measured on the demo index):
 All 9 English IGU questions find the right page; the 2 Turkish ones need the rewriting step, which translates them on the live site. The cost: two general questions ("How much is the Erasmus+ grant for studies?", "How many days can I stay on Erasmus?") now get IGU pages about IGU's grants and durations instead of the EU guide's ranges. For an IGU student that is often the more useful answer, but it is not the page my reference expects, so I count it as a miss. The LLM is told which passages are IGU's own rules, so it says when a rule is IGU's.
 The judge (gpt-oss-120b) also grades its own model's answers and may be too kind to itself, so I checked a sample of its verdicts by hand.
 
+## Distilling the query rewriter with LoRA (in progress)
+
+Every question is first rewritten into a full English search query by gpt-oss-120b on Groq. That is the
+step that makes short and Turkish questions work, and it is also the pipeline's only dependency on a
+large hosted model. The experiment in [`distill/`](distill/): can a 0.5B model, fine-tuned with LoRA on
+the 120B model's rewrites, do this job on my 4 GB GPU without losing retrieval quality?
+
+1. **Training questions** ([make_questions.py](distill/make_questions.py)): gpt-oss-20b writes 3 questions
+   per passage, the way students type them (casual Turkish, a short English query, a full question).
+   Passages on pages that the evaluation set asks about are skipped.
+2. **Teacher labels** ([label_rewrites.py](distill/label_rewrites.py)): gpt-oss-120b rewrites each question
+   with exactly the production prompt and settings. The free tier allows about 200K tokens a day for this
+   model, so labelling takes a few days; the script continues where it stopped.
+3. **Clean and split** ([prepare_split.py](distill/prepare_split.py)): questions nearly identical to an
+   evaluation question (cosine >= 0.85) are dropped, and the split is by passage, so dev questions come
+   from passages the model never saw.
+4. **LoRA fine-tuning** ([train_lora.py](distill/train_lora.py)): Qwen2.5-0.5B-Instruct, r=16 on all
+   attention and MLP projections, loss only on the rewrite, best adapter by dev loss.
+5. **Evaluation** ([eval_rewriters.py](distill/eval_rewriters.py)): the comparison that matters is retrieval,
+   not text similarity. Each rewriter (none, the 120B teacher, qwen2.5:3b through Ollama without
+   fine-tuning, the 0.5B base, the LoRA models) rewrites the evaluation questions, and recall@1/@5 is
+   measured with the production search, plus the time per question.
+
+<!-- RESULTS_DISTILL -->
+
 ## Known weaknesses
 
 - **Retrieval caps everything.** recall@5 is 0.71, so for about 9 of 31 questions the right page never reaches the LLM. Questions whose answer is spread over several pages (how the grant is calculated) or sits in a table (travel distance bands) are the hardest.
@@ -186,6 +211,7 @@ docker compose up --build
 | `evaluate.py`, `eval_answers.py`, `metrics.py` | retrieval and answer evaluation |
 | `judge.py` | the auditor: an LLM grades answer correctness and groundedness |
 | `eval/questions.csv` | 59 questions with answers and correct pages (types: easy, number, table, list, partial, none, short, turkish, igu) |
+| `distill/` | the LoRA distillation experiment for the query rewriter (questions, teacher labels, training, evaluation) |
 | `tests/` | unit tests (chunking, RRF, tokenizer, metrics) a check of every practice question (`node tests/test_exam.js`) and of the application kit (`node tests/test_kit.js`), run by GitHub Actions |
 
 The IGU documents belong to Istanbul Gelişim University's International Exchange and Cooperation Office and are not included in this repository. This is a student project, not an official IGU or European Commission service.

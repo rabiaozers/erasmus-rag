@@ -130,9 +130,11 @@ Examples: "can i go to spain" -> "Is Spain an eligible destination country for a
 Reply with the query only."""
 
 
-def rewrite_query(question):
-    """Short questions ("can i go to italy") search badly; a fuller query finds the right pages."""
-    query = chat(REWRITE_PROMPT, question).strip().strip('"').splitlines()[0][:300]
+def clean_rewrite(question, raw):
+    """Turn a model's rewrite into the search query. Shared by the Groq rewriter and the local
+    distilled one (distill/), so both are judged with exactly the same rule."""
+    lines = raw.strip().strip('"').splitlines()
+    query = lines[0].strip().strip('"')[:300] if lines else ""
     if len(query) <= 5:
         return question
     lower = query.lower()
@@ -141,6 +143,11 @@ def rewrite_query(question):
     elif "internship" in lower and "traineeship" not in lower:
         query += " (traineeship)"
     return query
+
+
+def rewrite_query(question):
+    """Short questions ("can i go to italy") search badly; a fuller query finds the right pages."""
+    return clean_rewrite(question, chat(REWRITE_PROMPT, question))
 
 
 FALLBACK_PROMPT = """The official Erasmus+ documents do not answer the user's question.

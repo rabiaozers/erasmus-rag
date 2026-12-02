@@ -1,0 +1,4 @@
+peft>=0.11
+accelerate>=0.30
+transformers>=4.44
+tabulate
