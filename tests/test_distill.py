@@ -45,3 +45,30 @@ def test_no_training_passage_comes_from_an_eval_page():
     banned = eval_pages()
     assert banned and chosen
     assert not any((chunks[i][0], chunks[i][1]) in banned for i in chosen)
+
+
+def test_parse_json_reads_json_inside_prose():
+    from distill.common import BadJSON, parse_json
+    assert parse_json('Sure!\n```json\n{"items": [{"passage": 1}]}\n```') == {"items": [{"passage": 1}]}
+    for bad in ("no json here", '{"items": [}'):
+        try:
+            parse_json(bad)
+            assert False, "should have raised"
+        except BadJSON:
+            pass
+
+
+def test_ask_retries_without_json_mode(monkeypatch):
+    import distill.make_questions as mq
+    from distill.common import BadJSON
+    calls = []
+
+    def fake_call(model, system, user, json_mode=False, **extra):
+        calls.append(json_mode)
+        if json_mode:
+            raise BadJSON("json_validate_failed")
+        return 'Here: {"items": [{"passage": 1, "tr": "staj hibesi"}]}', 900
+
+    monkeypatch.setattr(mq, "groq_call", fake_call)
+    items, tokens = mq.ask("Passage 1: ...")
+    assert calls == [True, False] and items[0]["tr"] == "staj hibesi" and tokens == 900

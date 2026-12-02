@@ -59,6 +59,21 @@ class DailyLimit(Exception):
     """Groq's free tier allows a fixed number of tokens and requests per model per day."""
 
 
+class BadJSON(Exception):
+    """With json_mode on, Groq refuses (400 json_validate_failed) when the model writes invalid JSON."""
+
+
+def parse_json(text):
+    """The JSON object in a model's answer, also when it is wrapped in prose or ```json fences."""
+    start, end = text.find("{"), text.rfind("}")
+    if start == -1 or end <= start:
+        raise BadJSON("no JSON object in the answer")
+    try:
+        return json.loads(text[start:end + 1])
+    except json.JSONDecodeError as error:
+        raise BadJSON(str(error)) from error
+
+
 def groq_call(model, system, user, json_mode=False, retries=6, **extra):
     """One chat completion. Waits on the per-minute limit; raises DailyLimit when the daily one is used up.
     Returns (text, tokens used)."""
@@ -75,6 +90,8 @@ def groq_call(model, system, user, json_mode=False, retries=6, **extra):
             wait = float(response.headers.get("retry-after", 10 * (attempt + 1)))
             time.sleep(min(wait, 60))
             continue
+        if response.status_code == 400 and "json_validate_failed" in response.text:
+            raise BadJSON(response.text[:200])
         if not response.ok:
             raise RuntimeError(f"Groq error {response.status_code}: {response.text[:300]}")
         data = response.json()

@@ -11,8 +11,8 @@ import json
 import os
 import random
 
-from distill.common import (QUESTION_MODEL, QUESTIONS, ROOT, DailyLimit, append_jsonl, eval_pages, groq_call,
-                            pause_for, read_jsonl)
+from distill.common import (QUESTION_MODEL, QUESTIONS, ROOT, BadJSON, DailyLimit, append_jsonl, eval_pages,
+                            groq_call, parse_json, pause_for, read_jsonl)
 
 N_PASSAGES = int(os.getenv("N_PASSAGES", "400"))   # 3 questions each
 PER_CALL = 4                                        # passages per request (fewer requests per day)
@@ -28,6 +28,22 @@ For each numbered passage, write 3 questions that a student might type into the 
 The questions must be answerable from the passage. Do not copy sentences from it, and never mention
 "the passage", "the text" or "the document".
 Return JSON only: {"items": [{"passage": 1, "tr": "...", "en_short": "...", "full": "..."}, ...]}"""
+
+
+def ask(user):
+    """The questions for one batch. The model sometimes writes invalid JSON: then Groq's JSON mode refuses
+    the answer, so try once more without JSON mode and read the JSON out of the text. (None, tokens) if both fail."""
+    tokens = 0
+    for json_mode in (True, False):
+        try:
+            text, used = groq_call(QUESTION_MODEL, PROMPT, user, json_mode=json_mode, reasoning_effort="low")
+            tokens += used
+            items = parse_json(text).get("items", [])
+            if isinstance(items, list):
+                return items, tokens
+        except BadJSON:
+            pass
+    return None, max(tokens, 1500)
 
 
 def choose_passages(chunks):
@@ -54,11 +70,9 @@ if __name__ == "__main__":
         for start in range(0, len(todo), PER_CALL):
             batch = todo[start:start + PER_CALL]
             user = "\n\n".join(f"Passage {n + 1}:\n{chunks[i][2]}" for n, i in enumerate(batch))
-            try:
-                text, tokens = groq_call(QUESTION_MODEL, PROMPT, user, json_mode=True, reasoning_effort="low")
-                items = json.loads(text).get("items", [])
-            except (json.JSONDecodeError, AttributeError):
-                print("  skipped a batch: the answer was not valid JSON")
+            items, tokens = ask(user)
+            if items is None:
+                print(f"  skipped passages {batch}: no valid JSON after two tries")
                 continue
             rows = []
             for item in items:
