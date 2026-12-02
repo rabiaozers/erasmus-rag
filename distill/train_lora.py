@@ -1,7 +1,7 @@
 """Step 2b: fine-tune Qwen2.5-0.5B-Instruct with LoRA to rewrite questions like the 120B teacher.
 
 LoRA freezes the 0.5B base weights and trains small low-rank matrices next to the attention and MLP
-layers (about 1% of the parameters), so it fits on a 4 GB GPU. The loss is computed only on the
+layers (8.8M parameters, about 2% of the 494M), so it fits on a 4 GB GPU. The loss is computed only on the
 rewrite, not on the prompt (see common.mask_prompt). The adapter with the lowest dev loss is kept.
     python -m distill.train_lora                 (N_TRAIN=300 for a learning-curve run, EPOCHS=3)
 """
