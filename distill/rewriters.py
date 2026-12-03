@@ -44,6 +44,14 @@ def ollama_rewriter(model):
     return rewrite
 
 
+def unload_ollama(model):
+    """Ask Ollama to drop the model from (GPU) memory now instead of after its 5-minute keep-alive."""
+    try:
+        requests.post(f"{OLLAMA_URL}/api/generate", json={"model": model, "keep_alive": 0}, timeout=30)
+    except requests.RequestException:
+        pass
+
+
 def hf_rewriter(base=STUDENT_BASE, adapter=None, prompt="full"):
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer

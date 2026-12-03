@@ -5,6 +5,9 @@ retrieval (BM25 + embeddings + reranker, on the demo index) searches with [quest
 Reported: recall@1 and recall@5 overall and for the short / Turkish / IGU questions, the median time
 per rewrite on this machine, and, on the dev set, how often the rewrite matches the teacher's.
     python -m distill.eval_rewriters        (REWRITERS="none,teacher,lora:qwen0.5b-rewriter-1200" to choose)
+
+Each finished rewriter's row is saved in distill/results/rows/, and a later run reuses it (FORCE=1 to
+measure again), so an interrupted run only redoes what did not finish.
 """
 import json
 import os
@@ -12,11 +15,13 @@ import re
 import statistics
 import time
 
+os.environ.setdefault("HF_HUB_OFFLINE", "1")         # every model is already downloaded; never wait on the network
+
 import pandas as pd
 from sentence_transformers import CrossEncoder, SentenceTransformer
 
 from distill.common import ADAPTERS, DEV, ROOT, eval_questions, read_jsonl
-from distill.rewriters import make_rewriter
+from distill.rewriters import make_rewriter, unload_ollama
 from memory_store import MemoryStore
 from metrics import parse_pages
 from rag import clean_rewrite
@@ -69,9 +74,18 @@ if __name__ == "__main__":
     bm25 = BM25Index(store)
     print(f"{len(questions)} answerable eval questions, {len(dev)} dev questions; rewriters: {names}")
 
+    rows_dir = ROOT / "distill" / "results" / "rows"
+    rows_dir.mkdir(parents=True, exist_ok=True)
     results = []
     for name in names:
         print(f"\n--- {name} ---")
+        safe = re.sub(r"[^\w.-]+", "-", name)
+        cached = rows_dir / f"{safe}.json"
+        if cached.exists() and os.getenv("FORCE") != "1":
+            row = json.loads(cached.read_text(encoding="utf-8"))
+            print("   (already measured)", row)
+            results.append(row)
+            continue
         try:
             rewrite = make_rewriter(name)
         except Exception as error:                      # e.g. Ollama is not running
@@ -88,7 +102,6 @@ if __name__ == "__main__":
             except Exception as error:
                 print(f"  skipped: {error}")
                 continue
-            safe = re.sub(r"[^\w.-]+", "-", name)
             pd.DataFrame({"id": list(queries), "question": [questions.set_index("id").loc[i, "question"] for i in queries],
                           "rewritten": list(queries.values())}).to_csv(ROOT / "eval" / f"rewrites_{safe}.csv", index=False)
 
@@ -106,6 +119,9 @@ if __name__ == "__main__":
             row["dev token F1"] = statistics.mean(token_f1(o, r) for o, r in zip(outs, refs))
         print("  ", {k: (round(v, 3) if isinstance(v, float) else v) for k, v in row.items()})
         results.append(row)
+        cached.write_text(json.dumps(row), encoding="utf-8")
+        if name.startswith("ollama:"):
+            unload_ollama(name.split(":", 1)[1])        # free the GPU for the Hugging Face models that follow
         del rewrite
         try:
             import torch
