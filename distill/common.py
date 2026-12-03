@@ -111,9 +111,16 @@ def pause_for(tokens, per_minute=7000):
 
 
 # ---------- chat format ----------
-def messages(question, answer=None):
-    """The same system prompt as production, so the student learns the production task."""
-    rows = [{"role": "system", "content": REWRITE_PROMPT}, {"role": "user", "content": question}]
+# Context distillation: the student can learn the task from examples instead of reading the ~250-token
+# production prompt every time. A one-line instruction makes training and inference several times shorter.
+SHORT_PROMPT = "Rewrite the student's Erasmus+ question as one English search query."
+
+
+def messages(question, answer=None, prompt="full"):
+    """The chat for one question. prompt="full": the production rewrite prompt (what the teacher and the
+    untrained models get); prompt="short": one line, for a student that learned the task from examples."""
+    system = REWRITE_PROMPT if prompt == "full" else SHORT_PROMPT
+    rows = [{"role": "system", "content": system}, {"role": "user", "content": question}]
     if answer is not None:
         rows.append({"role": "assistant", "content": answer})
     return rows

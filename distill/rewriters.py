@@ -44,7 +44,7 @@ def ollama_rewriter(model):
     return rewrite
 
 
-def hf_rewriter(base=STUDENT_BASE, adapter=None):
+def hf_rewriter(base=STUDENT_BASE, adapter=None, prompt="full"):
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
@@ -58,7 +58,7 @@ def hf_rewriter(base=STUDENT_BASE, adapter=None):
 
     @torch.no_grad()
     def rewrite(question):
-        ids = torch.tensor([chat_ids(tokenizer, messages(question), add_generation_prompt=True)], device=device)
+        ids = torch.tensor([chat_ids(tokenizer, messages(question, prompt=prompt), add_generation_prompt=True)], device=device)
         out = model.generate(ids, max_new_tokens=64, do_sample=False, pad_token_id=tokenizer.eos_token_id)
         return clean_rewrite(question, tokenizer.decode(out[0, ids.shape[1]:], skip_special_tokens=True))
     return rewrite
@@ -77,6 +77,7 @@ def make_rewriter(name):
         adapter = name.split(":", 1)[1]
         path = ADAPTERS / adapter if (ADAPTERS / adapter).exists() else adapter
         log = path / "train_log.json"
-        base = json.load(open(log))["base"] if os.path.exists(log) else STUDENT_BASE
-        return hf_rewriter(base, str(path))
+        info = json.load(open(log)) if os.path.exists(log) else {}
+        # the adapter is used with the prompt it was trained with (old adapters: the full one)
+        return hf_rewriter(info.get("base", STUDENT_BASE), str(path), info.get("prompt", "full"))
     raise ValueError(f"unknown rewriter {name}")

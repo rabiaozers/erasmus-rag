@@ -18,6 +18,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, get_cosine_schedul
 from distill.common import ADAPTERS, DEV, STUDENT_BASE, TRAIN, chat_ids, dtype_arg, mask_prompt, messages, read_jsonl
 
 EPOCHS = int(os.getenv("EPOCHS", "3"))
+PROMPT = os.getenv("PROMPT", "short")                # "short" (context distillation) or "full" (production prompt)
 N_TRAIN = int(os.getenv("N_TRAIN", "0"))            # 0 = all training examples
 LR = float(os.getenv("LR", "2e-4"))
 BATCH, ACCUM = 4, 4                                  # 16 examples per optimizer step
@@ -28,8 +29,8 @@ LORA = LoraConfig(r=16, lora_alpha=32, lora_dropout=0.05, task_type="CAUSAL_LM",
 
 def encode(tokenizer, row):
     """Token ids of the full chat and labels that ignore everything before the answer."""
-    prompt = chat_ids(tokenizer, messages(row["question"]), add_generation_prompt=True)
-    full = chat_ids(tokenizer, messages(row["question"], row["target"]))
+    prompt = chat_ids(tokenizer, messages(row["question"], prompt=PROMPT), add_generation_prompt=True)
+    full = chat_ids(tokenizer, messages(row["question"], row["target"], prompt=PROMPT))
     assert full[:len(prompt)] == prompt, "the chat template changed the prompt part"
     full = full[:len(prompt) + MAX_ANSWER]                # never cut the prompt, only a runaway answer
     return {"input_ids": full, "labels": mask_prompt(full, len(prompt))}
@@ -82,7 +83,7 @@ if __name__ == "__main__":
     train_rows, dev_rows = read_jsonl(TRAIN), read_jsonl(DEV)
     if N_TRAIN:
         train_rows = random.Random(0).sample(train_rows, min(N_TRAIN, len(train_rows)))
-    name = f"qwen0.5b-rewriter-{len(train_rows)}"
+    name = f"qwen0.5b-rewriter-{PROMPT}-{len(train_rows)}"
     print(f"train {len(train_rows)}, dev {len(dev_rows)}, epochs {EPOCHS} -> {name}")
 
     tokenizer = AutoTokenizer.from_pretrained(STUDENT_BASE)
@@ -90,11 +91,18 @@ if __name__ == "__main__":
     train = [encode(tokenizer, r) for r in train_rows]
     dev = [encode(tokenizer, r) for r in dev_rows]
 
-    # fp32 weights (2 GB for 0.5B) + fp16 autocast: a GTX 1650 has no bfloat16
-    model = AutoModelForCausalLM.from_pretrained(STUDENT_BASE, **dtype_arg(torch.float32)).to(device)
-    model.gradient_checkpointing_enable()
-    model.enable_input_require_grads()
+    # The frozen base in fp16 on the GPU (1 GB, faster on a GTX 1650, which has no bfloat16); the LoRA
+    # weights stay fp32 and the loss is scaled (GradScaler). Gradient checkpointing (slower, less memory)
+    # is only needed for the long production prompt.
+    base_dtype = torch.float16 if device == "cuda" else torch.float32
+    model = AutoModelForCausalLM.from_pretrained(STUDENT_BASE, **dtype_arg(base_dtype)).to(device)
+    if PROMPT == "full":
+        model.gradient_checkpointing_enable()
+        model.enable_input_require_grads()
     model = get_peft_model(model, LORA)
+    for p in model.parameters():                     # trainable LoRA weights in fp32, whatever the base dtype
+        if p.requires_grad:
+            p.data = p.data.float()
     model.print_trainable_parameters()
 
     optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=LR, weight_decay=0.0)
@@ -103,7 +111,8 @@ if __name__ == "__main__":
     scaler = (torch.amp.GradScaler("cuda", enabled=device == "cuda") if hasattr(torch.amp, "GradScaler")
               else torch.cuda.amp.GradScaler(enabled=device == "cuda"))
 
-    log = {"name": name, "base": STUDENT_BASE, "train": len(train), "dev": len(dev), "epochs": EPOCHS, "lr": LR,
+    log = {"name": name, "base": STUDENT_BASE, "prompt": PROMPT, "train": len(train), "dev": len(dev),
+           "epochs": EPOCHS, "lr": LR, "prompt_tokens": len(chat_ids(tokenizer, messages("?", prompt=PROMPT))),
            "lora": {"r": LORA.r, "alpha": LORA.lora_alpha}, "dev_loss": [dev_loss(model, dev, pad_id, device)]}
     print(f"dev loss before training: {log['dev_loss'][0]:.3f}")
     best, start = log["dev_loss"][0], time.time()

@@ -79,3 +79,12 @@ def test_read_jsonl_skips_a_half_written_line(tmp_path):
     path = tmp_path / "labels.jsonl"
     path.write_text('{"question": "a"}\n\n{"question": "b"}\n{"question": "c', encoding="utf-8")
     assert [r["question"] for r in read_jsonl(path)] == ["a", "b"]
+
+
+def test_short_prompt_is_much_shorter_and_keeps_the_question():
+    from distill.common import SHORT_PROMPT, messages
+    from rag import REWRITE_PROMPT
+    full, short = messages("staj hibesi?"), messages("staj hibesi?", "How much?", prompt="short")
+    assert full[0]["content"] == REWRITE_PROMPT and short[0]["content"] == SHORT_PROMPT
+    assert len(SHORT_PROMPT) * 5 < len(REWRITE_PROMPT)
+    assert short[1] == {"role": "user", "content": "staj hibesi?"} and short[2]["role"] == "assistant"
