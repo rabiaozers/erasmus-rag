@@ -113,6 +113,13 @@ def messages(question, answer=None):
     return rows
 
 
+def dtype_arg(dtype):
+    """from_pretrained's dtype keyword: `dtype` in new transformers, `torch_dtype` in old ones."""
+    import transformers
+    major, minor = (int(x) for x in transformers.__version__.split(".")[:2])
+    return {"dtype": dtype} if (major, minor) >= (4, 56) else {"torch_dtype": dtype}
+
+
 def chat_ids(tokenizer, rows, **kwargs):
     """Token ids of a chat as a plain list (transformers 4 returns a list, 5 returns a dict)."""
     out = tokenizer.apply_chat_template(rows, tokenize=True, return_dict=True, **kwargs)

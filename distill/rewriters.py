@@ -13,7 +13,7 @@ import os
 import pandas as pd
 import requests
 
-from distill.common import ADAPTERS, ROOT, STUDENT_BASE, chat_ids, messages
+from distill.common import ADAPTERS, ROOT, STUDENT_BASE, chat_ids, dtype_arg, messages
 from rag import REWRITE_PROMPT, clean_rewrite
 
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")
@@ -50,7 +50,7 @@ def hf_rewriter(base=STUDENT_BASE, adapter=None):
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     tokenizer = AutoTokenizer.from_pretrained(base)
-    model = AutoModelForCausalLM.from_pretrained(base, torch_dtype=torch.float16 if device == "cuda" else torch.float32)
+    model = AutoModelForCausalLM.from_pretrained(base, **dtype_arg(torch.float16 if device == "cuda" else torch.float32))
     if adapter:
         from peft import PeftModel
         model = PeftModel.from_pretrained(model, adapter).merge_and_unload()   # merged: as fast as the base model

@@ -15,7 +15,7 @@ import torch
 from peft import LoraConfig, get_peft_model
 from transformers import AutoModelForCausalLM, AutoTokenizer, get_cosine_schedule_with_warmup
 
-from distill.common import ADAPTERS, DEV, STUDENT_BASE, TRAIN, chat_ids, mask_prompt, messages, read_jsonl
+from distill.common import ADAPTERS, DEV, STUDENT_BASE, TRAIN, chat_ids, dtype_arg, mask_prompt, messages, read_jsonl
 
 EPOCHS = int(os.getenv("EPOCHS", "3"))
 N_TRAIN = int(os.getenv("N_TRAIN", "0"))            # 0 = all training examples
@@ -71,7 +71,11 @@ if __name__ == "__main__":
     torch.manual_seed(0)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     if device == "cpu":
-        print("WARNING: no CUDA GPU found, training on the CPU will be very slow.")
+        print("No CUDA GPU found: this PyTorch is the CPU build, or the NVIDIA driver is missing.")
+        print("Training on the CPU takes hours. Install the CUDA build first (distill-0-gpu.bat),")
+        print("or set ALLOW_CPU=1 to train on the CPU anyway.")
+        if os.getenv("ALLOW_CPU") != "1":
+            raise SystemExit(1)
     else:
         print("GPU:", torch.cuda.get_device_name(0))
 
@@ -87,7 +91,7 @@ if __name__ == "__main__":
     dev = [encode(tokenizer, r) for r in dev_rows]
 
     # fp32 weights (2 GB for 0.5B) + fp16 autocast: a GTX 1650 has no bfloat16
-    model = AutoModelForCausalLM.from_pretrained(STUDENT_BASE, torch_dtype=torch.float32).to(device)
+    model = AutoModelForCausalLM.from_pretrained(STUDENT_BASE, **dtype_arg(torch.float32)).to(device)
     model.gradient_checkpointing_enable()
     model.enable_input_require_grads()
     model = get_peft_model(model, LORA)
