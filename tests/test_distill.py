@@ -72,3 +72,10 @@ def test_ask_retries_without_json_mode(monkeypatch):
     monkeypatch.setattr(mq, "groq_call", fake_call)
     items, tokens = mq.ask("Passage 1: ...")
     assert calls == [True, False] and items[0]["tr"] == "staj hibesi" and tokens == 900
+
+
+def test_read_jsonl_skips_a_half_written_line(tmp_path):
+    from distill.common import read_jsonl
+    path = tmp_path / "labels.jsonl"
+    path.write_text('{"question": "a"}\n\n{"question": "b"}\n{"question": "c', encoding="utf-8")
+    assert [r["question"] for r in read_jsonl(path)] == ["a", "b"]

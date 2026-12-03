@@ -36,8 +36,14 @@ def read_jsonl(path):
     path = Path(path)
     if not path.exists():
         return []
+    rows = []
     with open(path, encoding="utf-8") as f:
-        return [json.loads(line) for line in f if line.strip()]
+        for line in f:
+            try:
+                rows.append(json.loads(line))
+            except json.JSONDecodeError:   # empty, or a line another process is still writing: skip it
+                pass
+    return rows
 
 
 def append_jsonl(path, rows):
