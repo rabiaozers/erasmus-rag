@@ -27,7 +27,8 @@ DEV_N = int(os.getenv("DEV_N", "150"))
 
 
 def default_rewriters():
-    adapters = sorted((p.name for p in ADAPTERS.glob("*") if (p / "adapter_config.json").exists()),
+    # only finished runs: train_lora.py writes train_log.json at the very end
+    adapters = sorted((p.name for p in ADAPTERS.glob("*") if (p / "train_log.json").exists()),
                       key=lambda n: int(re.sub(r"\D", "", n.split("-")[-1]) or 0))
     return ["none", "teacher", "ollama:qwen2.5:3b", "hf:Qwen/Qwen2.5-0.5B-Instruct"] + [f"lora:{a}" for a in adapters]
 
