@@ -88,3 +88,11 @@ def test_short_prompt_is_much_shorter_and_keeps_the_question():
     assert full[0]["content"] == REWRITE_PROMPT and short[0]["content"] == SHORT_PROMPT
     assert len(SHORT_PROMPT) * 5 < len(REWRITE_PROMPT)
     assert short[1] == {"role": "user", "content": "staj hibesi?"} and short[2]["role"] == "assistant"
+
+
+def test_messages_rejects_unknown_prompt():
+    # on Windows os.getenv("PROMPT") is "$P$G"; an unknown value must fail, not silently pick a prompt
+    import pytest
+    from distill.common import messages
+    with pytest.raises(ValueError):
+        messages("q", prompt="$P$G")

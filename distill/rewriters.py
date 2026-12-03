@@ -79,5 +79,9 @@ def make_rewriter(name):
         log = path / "train_log.json"
         info = json.load(open(log)) if os.path.exists(log) else {}
         # the adapter is used with the prompt it was trained with (old adapters: the full one)
-        return hf_rewriter(info.get("base", STUDENT_BASE), str(path), info.get("prompt", "full"))
+        prompt = info.get("prompt", "full")
+        if prompt not in ("full", "short"):
+            # one early run read the Windows PROMPT variable ("$P$G"); messages() then used the short prompt
+            prompt = "short"
+        return hf_rewriter(info.get("base", STUDENT_BASE), str(path), prompt)
     raise ValueError(f"unknown rewriter {name}")

@@ -119,6 +119,8 @@ SHORT_PROMPT = "Rewrite the student's Erasmus+ question as one English search qu
 def messages(question, answer=None, prompt="full"):
     """The chat for one question. prompt="full": the production rewrite prompt (what the teacher and the
     untrained models get); prompt="short": one line, for a student that learned the task from examples."""
+    if prompt not in ("full", "short"):
+        raise ValueError(f"prompt must be 'full' or 'short', not {prompt!r}")
     system = REWRITE_PROMPT if prompt == "full" else SHORT_PROMPT
     rows = [{"role": "system", "content": system}, {"role": "user", "content": question}]
     if answer is not None:

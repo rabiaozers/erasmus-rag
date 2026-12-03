@@ -8,6 +8,7 @@ rewrite, not on the prompt (see common.mask_prompt). The adapter with the lowest
 import json
 import math
 import os
+import sys
 import random
 import time
 
@@ -18,7 +19,10 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, get_cosine_schedul
 from distill.common import ADAPTERS, DEV, STUDENT_BASE, TRAIN, chat_ids, dtype_arg, mask_prompt, messages, read_jsonl
 
 EPOCHS = int(os.getenv("EPOCHS", "3"))
-PROMPT = os.getenv("PROMPT", "short")                # "short" (context distillation) or "full" (production prompt)
+# Not "PROMPT": on Windows that variable always exists (the cmd prompt, "$P$G").
+PROMPT = os.getenv("DISTILL_PROMPT", "short")        # "short" (context distillation) or "full" (production prompt)
+if PROMPT not in ("short", "full"):
+    sys.exit(f"DISTILL_PROMPT must be 'short' or 'full', not {PROMPT!r}")
 N_TRAIN = int(os.getenv("N_TRAIN", "0"))            # 0 = all training examples
 LR = float(os.getenv("LR", "2e-4"))
 BATCH, ACCUM = 4, 4                                  # 16 examples per optimizer step
@@ -85,6 +89,9 @@ if __name__ == "__main__":
         train_rows = random.Random(0).sample(train_rows, min(N_TRAIN, len(train_rows)))
     name = f"qwen0.5b-rewriter-{PROMPT}-{len(train_rows)}"
     print(f"train {len(train_rows)}, dev {len(dev_rows)}, epochs {EPOCHS} -> {name}")
+    if (ADAPTERS / name / "train_log.json").exists() and os.getenv("FORCE") != "1":
+        print("  already trained (train_log.json exists), skipping. FORCE=1 to train again.")
+        sys.exit(0)
 
     tokenizer = AutoTokenizer.from_pretrained(STUDENT_BASE)
     pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else tokenizer.eos_token_id
