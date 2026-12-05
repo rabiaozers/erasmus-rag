@@ -38,6 +38,21 @@ def default_rewriters():
     return ["none", "teacher", "ollama:qwen2.5:3b", "hf:Qwen/Qwen2.5-0.5B-Instruct"] + [f"lora:{a}" for a in adapters]
 
 
+def free_gpu():
+    """Drop the last model from the GPU. The PEFT-merged model sits in reference cycles, so without
+    gc.collect() each model stayed on the 4 GB card and every later one spilled into shared memory
+    (slower each time). Speed is measured separately, one fresh process per model: distill/speed.py."""
+    import gc
+    gc.collect()
+    try:
+        import torch
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+            print(f"   GPU memory still allocated: {torch.cuda.memory_allocated() / 2**20:.0f} MB")
+    except ImportError:
+        pass
+
+
 def same_dev_split(name, dev):
     """Dev exact / token F1 are only fair for an adapter whose dev set is the current one: after a re-split,
     some of today's dev questions may have been in an older adapter's training data."""
@@ -139,11 +154,7 @@ if __name__ == "__main__":
         if name.startswith("ollama:"):
             unload_ollama(name.split(":", 1)[1])        # free the GPU for the Hugging Face models that follow
         del rewrite
-        try:
-            import torch
-            torch.cuda.empty_cache()
-        except Exception:
-            pass
+        free_gpu()
 
     table = pd.DataFrame(results)
     out = ROOT / "distill" / "results"

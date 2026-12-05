@@ -103,3 +103,11 @@ def test_split_id_ignores_order_and_sees_changes():
     a = [{"question": "x"}, {"question": "y"}]
     assert split_id(a) == split_id(list(reversed(a)))
     assert split_id(a) != split_id(a + [{"question": "z"}])
+
+
+def test_mcnemar_exact():
+    from distill.paired import mcnemar_p
+    assert mcnemar_p(0, 0) == 1.0
+    assert abs(mcnemar_p(5, 0) - 0.0625) < 1e-12          # 2 * (1/2)^5
+    assert mcnemar_p(3, 7) == mcnemar_p(7, 3)
+    assert mcnemar_p(4, 4) == 1.0
