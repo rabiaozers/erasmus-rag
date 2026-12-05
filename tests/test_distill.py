@@ -96,3 +96,10 @@ def test_messages_rejects_unknown_prompt():
     from distill.common import messages
     with pytest.raises(ValueError):
         messages("q", prompt="$P$G")
+
+
+def test_split_id_ignores_order_and_sees_changes():
+    from distill.common import split_id
+    a = [{"question": "x"}, {"question": "y"}]
+    assert split_id(a) == split_id(list(reversed(a)))
+    assert split_id(a) != split_id(a + [{"question": "z"}])

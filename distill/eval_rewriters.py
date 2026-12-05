@@ -20,7 +20,7 @@ os.environ.setdefault("HF_HUB_OFFLINE", "1")         # every model is already do
 import pandas as pd
 from sentence_transformers import CrossEncoder, SentenceTransformer
 
-from distill.common import ADAPTERS, DEV, ROOT, eval_questions, read_jsonl
+from distill.common import ADAPTERS, DEV, ROOT, eval_questions, read_jsonl, split_id
 from distill.rewriters import make_rewriter, unload_ollama
 from memory_store import MemoryStore
 from metrics import parse_pages
@@ -36,6 +36,20 @@ def default_rewriters():
     adapters = sorted((p.name for p in ADAPTERS.glob("*") if (p / "train_log.json").exists()),
                       key=lambda n: int(re.sub(r"\D", "", n.split("-")[-1]) or 0))
     return ["none", "teacher", "ollama:qwen2.5:3b", "hf:Qwen/Qwen2.5-0.5B-Instruct"] + [f"lora:{a}" for a in adapters]
+
+
+def same_dev_split(name, dev):
+    """Dev exact / token F1 are only fair for an adapter whose dev set is the current one: after a re-split,
+    some of today's dev questions may have been in an older adapter's training data."""
+    if not name.startswith("lora:"):
+        return True                                     # untrained models have seen no dev question
+    log = ADAPTERS / name.split(":", 1)[1] / "train_log.json"
+    if not log.exists():
+        return False
+    info = json.loads(log.read_text(encoding="utf-8"))
+    if "dev_id" in info:
+        return info["dev_id"] == split_id(dev)
+    return info.get("dev") == len(dev)                  # adapters trained before dev_id was recorded
 
 
 def words(text):
@@ -112,7 +126,9 @@ if __name__ == "__main__":
             ids = set(questions[questions["type"] == subset]["id"])
             row[f"r@5 {subset}"] = sum(hits[i][1] for i in ids) / len(ids) if ids else None
         row["ms/question"] = round(1000 * statistics.median(times)) if times else 0
-        if rewrite and name != "teacher" and dev:
+        if rewrite and name != "teacher" and dev and not same_dev_split(name, dev):
+            print("   dev exact / token F1 skipped: this adapter was trained on an older train/dev split")
+        elif rewrite and name != "teacher" and dev:
             outs = [rewrite(d["question"]) for d in dev]
             refs = [clean_rewrite(d["question"], d["target"]) for d in dev]
             row["dev exact"] = sum(o.strip().lower() == r.strip().lower() for o, r in zip(outs, refs)) / len(dev)

@@ -181,6 +181,13 @@ def too_similar(questions, references, embed, threshold=0.85):
     return list((a @ b.T).max(axis=1) >= threshold)
 
 
+def split_id(rows):
+    """A short fingerprint of a set of questions. train_lora.py stores the dev set's, so the evaluation can
+    tell whether an adapter's dev set is the current one (a re-split can move dev questions into training)."""
+    import hashlib
+    return hashlib.sha1("\n".join(sorted(r["question"] for r in rows)).encode("utf-8")).hexdigest()[:12]
+
+
 def group_split(rows, key="chunk", dev_share=0.1, seed=0):
     """Split by source chunk, not by question: the 3 questions of one passage go to the same side,
     so the dev set measures questions about passages the model has not seen in training."""

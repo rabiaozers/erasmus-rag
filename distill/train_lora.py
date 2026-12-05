@@ -16,7 +16,8 @@ import torch
 from peft import LoraConfig, get_peft_model
 from transformers import AutoModelForCausalLM, AutoTokenizer, get_cosine_schedule_with_warmup
 
-from distill.common import ADAPTERS, DEV, STUDENT_BASE, TRAIN, chat_ids, dtype_arg, mask_prompt, messages, read_jsonl
+from distill.common import (ADAPTERS, DEV, STUDENT_BASE, TRAIN, chat_ids, dtype_arg, mask_prompt, messages,
+                            read_jsonl, split_id)
 
 EPOCHS = int(os.getenv("EPOCHS", "3"))
 # Not "PROMPT": on Windows that variable always exists (the cmd prompt, "$P$G").
@@ -119,6 +120,7 @@ if __name__ == "__main__":
               else torch.cuda.amp.GradScaler(enabled=device == "cuda"))
 
     log = {"name": name, "base": STUDENT_BASE, "prompt": PROMPT, "train": len(train), "dev": len(dev),
+           "dev_id": split_id(dev_rows),
            "epochs": EPOCHS, "lr": LR, "prompt_tokens": len(chat_ids(tokenizer, messages("?", prompt=PROMPT))),
            "lora": {"r": LORA.r, "alpha": LORA.lora_alpha}, "dev_loss": [dev_loss(model, dev, pad_id, device)]}
     print(f"dev loss before training: {log['dev_loss'][0]:.3f}")
